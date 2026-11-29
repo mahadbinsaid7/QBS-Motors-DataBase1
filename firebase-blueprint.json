@@ -1,0 +1,162 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated dealership CRM user profile scoped by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified user email address.",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User full name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tenantId": {
+          "type": "string",
+          "description": "Active dealership tenant identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "tenantId", "createdAt", "updatedAt"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Used-car buyer or seller inquiry captured by a dealership.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase UID of the authenticated creator/owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tenantId": {
+          "type": "string",
+          "description": "Dealership tenant identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Prospective buyer or seller full name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "description": "Contact phone number (e.g. 0300-1234567).",
+          "minLength": 7,
+          "maxLength": 25
+        },
+        "source": {
+          "type": "string",
+          "description": "Lead acquisition channel.",
+          "enum": [
+            "facebook_ad",
+            "instagram_ad",
+            "whatsapp",
+            "website_form",
+            "walk_in",
+            "referral",
+            "pakwheels",
+            "olx"
+          ]
+        },
+        "carInterest": {
+          "type": "string",
+          "description": "Vehicle make, model, and year of interest.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "budget": {
+          "type": "number",
+          "description": "Customer budget in PKR."
+        },
+        "status": {
+          "type": "string",
+          "description": "Current pipeline stage status.",
+          "enum": [
+            "new",
+            "contacted",
+            "interested",
+            "test_drive",
+            "negotiating",
+            "sold",
+            "lost"
+          ]
+        },
+        "lostReason": {
+          "type": "string",
+          "description": "Required reason when lead status is lost.",
+          "maxLength": 240
+        },
+        "notes": {
+          "type": "string",
+          "description": "Sales agent notes and inquiry context.",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "tenantId",
+        "name",
+        "phone",
+        "source",
+        "carInterest",
+        "budget",
+        "status",
+        "lostReason",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account documents containing email and tenant linkage."
+    },
+    "/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/Lead" },
+      "description": "Dealership vehicle leads owned and queried per authenticated user."
+    }
+  }
+}

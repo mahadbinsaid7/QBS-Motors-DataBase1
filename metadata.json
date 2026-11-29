@@ -1,0 +1,8 @@
+{
+  "name": "Remix Dealership LeadPilot",
+  "description": "An AI-powered, multi-tenant CRM built for Pakistani used-car dealerships to manage leads, inventory, and sales performance efficiently.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

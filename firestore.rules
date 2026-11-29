@@ -1,0 +1,165 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'mahadbinsaid1@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'tenantId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'tenantId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isValidId(data.tenantId);
+    }
+
+    function isValidLeadSource(source) {
+      return source in [
+        'facebook_ad',
+        'instagram_ad',
+        'whatsapp',
+        'website_form',
+        'walk_in',
+        'referral',
+        'pakwheels',
+        'olx'
+      ];
+    }
+
+    function isValidLeadStatus(status) {
+      return status in [
+        'new',
+        'contacted',
+        'interested',
+        'test_drive',
+        'negotiating',
+        'sold',
+        'lost'
+      ];
+    }
+
+    function isValidLeadPayload(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'tenantId', 'name', 'phone', 'source',
+          'carInterest', 'budget', 'status', 'lostReason', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'tenantId', 'name', 'phone', 'source',
+          'carInterest', 'budget', 'status', 'lostReason', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && isValidId(data.tenantId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 25
+        && data.source is string && isValidLeadSource(data.source)
+        && data.carInterest is string && data.carInterest.size() >= 2 && data.carInterest.size() <= 120
+        && (data.budget is int || data.budget is float) && data.budget >= 0 && data.budget <= 1000000000
+        && data.status is string && isValidLeadStatus(data.status)
+        && data.lostReason is string && data.lostReason.size() <= 240
+        && (data.status != 'lost' || data.lostReason.size() >= 2)
+        && data.notes is string && data.notes.size() <= 2000;
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{userId} — Private User PII Isolation
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserAccount(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && (request.auth.uid == userId || isAdmin())
+        && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'tenantId', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /leads/{leadId} — Dealership Vehicle Leads (Owner-Scoped & Hardened)
+    // -------------------------------------------------------------------------
+    match /leads/{leadId} {
+      allow get: if isVerified() && isValidId(leadId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && existing().ownerUid == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(leadId)
+        && isValidLeadPayload(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(leadId)
+        && isValidLeadPayload(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid
+            && existing().status != 'sold'
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().tenantId == existing().tenantId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'phone', 'source', 'carInterest', 'budget',
+              'status', 'lostReason', 'notes', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerified() && isValidId(leadId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+  }
+}
